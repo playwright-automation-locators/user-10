@@ -37,4 +37,12 @@ test.describe('Реєстрація / Registration', () => {
     await expect(dialog.getByText('Керівник', { exact: true })).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Зареєструватися' })).toBeVisible();
   });
+
+  test('REG-02: кнопка «Зареєструватися» неактивна на порожній формі @smoke', async ({ page }) => {
+    await openRegistrationForm(page);
+
+    await expect(
+      registrationDialog(page).getByRole('button', { name: 'Зареєструватися' }),
+    ).toBeDisabled();
+  });
 });
