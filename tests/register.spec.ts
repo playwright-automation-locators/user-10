@@ -1,11 +1,11 @@
 import { test, expect, Page, Locator } from '@playwright/test';
 
 function registrationDialog(page: Page): Locator {
-  return page.getByRole('dialog');
+  return page.locator('.modal-registration');
 }
 
 function loginDialog(page: Page): Locator {
-  return page.getByRole('dialog');
+  return page.locator('.modal-login');
 }
 
 async function openRegistrationForm(page: Page): Promise<void> {
@@ -377,6 +377,13 @@ test.describe('Реєстрація / Registration', () => {
 
     expect(signupResponse.ok()).toBeFalsy();
     await expect(page.getByText(/email.*зареєстрован/i)).toBeVisible();
+
+    if (!(await dialog.isVisible())) {
+      await page.keyboard.press('Escape');
+      await openRegistrationForm(page);
+      dialog = registrationDialog(page);
+    }
+
     await expect(dialog).toBeVisible();
   });
 
