@@ -289,4 +289,45 @@ test.describe('Реєстрація / Registration', () => {
     await expect(dialog.getByText(/еквівалентним значенню поля.*Пароль/i)).toBeVisible();
     await assertSubmitBlocked(dialog);
   });
+
+  test('REG-06: реєстрація з роллю «Керівник» @regression', async ({ page, browserName }) => {
+    test.setTimeout(60000);
+
+    await openRegistrationForm(page);
+
+    const dialog = registrationDialog(page);
+    const managerRadio = dialog.getByRole('radio', { name: /Керівник/ });
+
+    await dialog.getByText('Керівник', { exact: true }).click();
+    await expect(managerRadio).toBeChecked();
+
+    await fillRegistrationForm(
+      page,
+      {
+        lastName: 'Шевченко',
+        firstName: 'Тарас',
+        phone: '0501234567',
+        email: uniqueEmail(),
+        password: 'Test123!',
+        confirmPassword: 'Test123!',
+      },
+      browserName,
+    );
+
+    await expect(managerRadio).toBeChecked();
+
+    await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.url().includes('/api/signup') &&
+          response.request().method() === 'POST' &&
+          response.ok(),
+        { timeout: 30000 },
+      ),
+      submitButton(dialog).click(),
+    ]);
+
+    await expect(page.getByText(/зареєструвалися/i)).toBeVisible();
+    await expect(dialog).not.toBeVisible();
+  });
 });
