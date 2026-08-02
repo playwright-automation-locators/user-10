@@ -4,6 +4,10 @@ function registrationDialog(page: Page): Locator {
   return page.getByRole('dialog');
 }
 
+function loginDialog(page: Page): Locator {
+  return page.getByRole('dialog');
+}
+
 async function openRegistrationForm(page: Page): Promise<void> {
   await page.goto('');
   await page.getByRole('button', { name: 'Додати гурток' }).waitFor({ state: 'visible' });
@@ -71,6 +75,79 @@ async function assertUserNotAuthenticated(page: Page): Promise<void> {
   await page.keyboard.press('Escape');
 }
 
+async function openLoginForm(page: Page): Promise<void> {
+  await page.locator('.user-profile').click();
+  await page.getByRole('menuitem', { name: 'Увійти' }).click();
+  await expect(loginDialog(page)).toBeVisible();
+}
+
+async function fillLoginForm(
+  page: Page,
+  credentials: { email: string; password: string },
+  browserName: string,
+): Promise<void> {
+  const dialog = loginDialog(page);
+
+  await setTextboxValue(dialog.getByRole('textbox', { name: 'Email' }), credentials.email, browserName);
+  await setTextboxValue(dialog.getByRole('textbox', { name: 'Пароль' }), credentials.password, browserName);
+  await expect(dialog.getByRole('button', { name: 'Увійти' })).toBeEnabled({ timeout: 15000 });
+}
+
+async function assertUserAuthenticated(page: Page): Promise<void> {
+  await page.locator('.user-profile').click();
+  await expect(page.getByRole('menuitem', { name: 'Зареєструватися' })).not.toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Увійти' })).not.toBeVisible();
+  await page.keyboard.press('Escape');
+}
+
+async function registerActivatedUser(
+  page: Page,
+  browserName: string,
+): Promise<{ email: string; password: string; isAutoActivated: boolean }> {
+  const credentials = {
+    email: uniqueEmail(),
+    password: 'Test123!',
+  };
+
+  await openRegistrationForm(page);
+  await fillRegistrationForm(
+    page,
+    {
+      lastName: 'Шевченко',
+      firstName: 'Тарас',
+      phone: '0501234567',
+      email: credentials.email,
+      password: credentials.password,
+      confirmPassword: credentials.password,
+    },
+    browserName,
+  );
+
+  const dialog = registrationDialog(page);
+  const submitButton = dialog.getByRole('button', { name: 'Зареєструватися' });
+
+  await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.url().includes('/api/signup') &&
+        response.request().method() === 'POST' &&
+        response.ok(),
+      { timeout: 30000 },
+    ),
+    submitButton.click(),
+  ]);
+
+  const successToast = page.locator('.ant-message-notice-content').filter({ hasText: /зареєструвалися/i });
+  await expect(successToast).toBeVisible();
+  const toastText = await successToast.innerText();
+  await expect(dialog).not.toBeVisible();
+
+  return {
+    ...credentials,
+    isAutoActivated: /активовано/i.test(toastText),
+  };
+}
+
 test.describe('Реєстрація / Registration', () => {
   test('REG-01: відкриває модалку реєстрації @smoke', async ({ page }) => {
     await openRegistrationForm(page);
@@ -108,37 +185,41 @@ test.describe('Реєстрація / Registration', () => {
   test('REG-03: успішна реєстрація нового користувача @smoke', async ({ page, browserName }) => {
     test.setTimeout(60000);
 
-    await openRegistrationForm(page);
+    await registerActivatedUser(page, browserName);
+    await assertUserNotAuthenticated(page);
+  });
 
-    await fillRegistrationForm(
-      page,
-      {
-        lastName: 'Шевченко',
-        firstName: 'Тарас',
-        phone: '0501234567',
-        email: uniqueEmail(),
-        password: 'Test123!',
-        confirmPassword: 'Test123!',
-      },
-      browserName,
+  test('REG-03b: вхід після реєстрації (лише активований користувач) @optional', async ({
+    page,
+    browserName,
+  }) => {
+    test.setTimeout(90000);
+
+    const { email, password, isAutoActivated } = await registerActivatedUser(page, browserName);
+
+    test.skip(
+      !isAutoActivated,
+      'На цьому середовищі потрібна верифікація email — користувач не активований одразу після реєстрації',
     );
 
-    const dialog = registrationDialog(page);
-    const submitButton = dialog.getByRole('button', { name: 'Зареєструватися' });
+    await openLoginForm(page);
+
+    const loginButton = loginDialog(page).getByRole('button', { name: 'Увійти' });
+    await fillLoginForm(page, { email, password }, browserName);
 
     await Promise.all([
       page.waitForResponse(
         (response) =>
-          response.url().includes('/api/signup') &&
           response.request().method() === 'POST' &&
+          /\/api\/(signin|login|auth)/i.test(response.url()) &&
           response.ok(),
         { timeout: 30000 },
       ),
-      submitButton.click(),
+      loginButton.click(),
     ]);
 
-    await expect(page.getByText(/зареєструвалися/i)).toBeVisible();
-    await expect(dialog).not.toBeVisible();
-    await assertUserNotAuthenticated(page);
+    await expect(page.getByText(/залогувалися/i)).toBeVisible();
+    await expect(loginDialog(page)).not.toBeVisible();
+    await assertUserAuthenticated(page);
   });
 });
