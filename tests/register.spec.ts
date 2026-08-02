@@ -330,4 +330,53 @@ test.describe('Реєстрація / Registration', () => {
     await expect(page.getByText(/зареєструвалися/i)).toBeVisible();
     await expect(dialog).not.toBeVisible();
   });
+
+  test('REG-07: помилка при реєстрації з існуючим email @regression', async ({ page, browserName }) => {
+    test.setTimeout(90000);
+
+    const duplicateEmail = uniqueEmail();
+    const formData = {
+      lastName: 'Шевченко',
+      firstName: 'Тарас',
+      phone: '0501234567',
+      email: duplicateEmail,
+      password: 'Test123!',
+      confirmPassword: 'Test123!',
+    };
+
+    await openRegistrationForm(page);
+    await fillRegistrationForm(page, formData, browserName);
+
+    let dialog = registrationDialog(page);
+    await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.url().includes('/api/signup') &&
+          response.request().method() === 'POST' &&
+          response.ok(),
+        { timeout: 30000 },
+      ),
+      submitButton(dialog).click(),
+    ]);
+
+    await expect(page.getByText(/зареєструвалися/i)).toBeVisible();
+    await expect(dialog).not.toBeVisible();
+
+    await openRegistrationForm(page);
+    dialog = registrationDialog(page);
+    await fillRegistrationForm(page, formData, browserName);
+
+    const [signupResponse] = await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.url().includes('/api/signup') && response.request().method() === 'POST',
+        { timeout: 30000 },
+      ),
+      submitButton(dialog).click(),
+    ]);
+
+    expect(signupResponse.ok()).toBeFalsy();
+    await expect(page.getByText(/email.*зареєстрован/i)).toBeVisible();
+    await expect(dialog).toBeVisible();
+  });
 });
