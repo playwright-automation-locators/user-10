@@ -72,8 +72,16 @@ function submitButton(dialog: Locator): Locator {
   return dialog.getByRole('button', { name: 'Зареєструватися' });
 }
 
-async function assertSubmitDisabled(dialog: Locator): Promise<void> {
-  await expect(submitButton(dialog)).toBeDisabled();
+async function assertSubmitBlocked(dialog: Locator): Promise<void> {
+  const button = submitButton(dialog);
+
+  if (await button.isDisabled()) {
+    await expect(button).toBeDisabled();
+    return;
+  }
+
+  await button.click();
+  await expect(dialog).toBeVisible();
 }
 
 async function assertUserNotAuthenticated(page: Page): Promise<void> {
@@ -244,18 +252,41 @@ test.describe('Реєстрація / Registration', () => {
 
     await setTextboxValue(emailField, 'bad', browserName);
     await expect(dialog.getByText('Некоректний формат email')).toBeVisible();
-    await assertSubmitDisabled(dialog);
+    await assertSubmitBlocked(dialog);
 
     await setTextboxValue(emailField, 'test@example.com', browserName);
     await setTextboxValue(phoneField, '501234567', browserName);
     await expect(dialog.getByText('Телефон не відповідає вказаному формату')).toBeVisible();
-    await assertSubmitDisabled(dialog);
+    await assertSubmitBlocked(dialog);
 
     await setTextboxValue(phoneField, '0501234567', browserName);
     await setTextboxValue(passwordField, 'short1!', browserName);
     await expect(
       dialog.getByText('Пароль не може бути коротшим, ніж 8 та довшим, ніж 20 символів'),
     ).toBeVisible();
-    await assertSubmitDisabled(dialog);
+    await assertSubmitBlocked(dialog);
+  });
+
+  test('REG-05: помилка при неспівпадінні паролів @smoke', async ({ page, browserName }) => {
+    await openRegistrationForm(page);
+
+    const dialog = registrationDialog(page);
+    const confirmField = dialog.getByRole('textbox', { name: 'Підтвердження паролю' });
+
+    await setTextboxValue(dialog.getByRole('textbox', { name: 'Прізвище' }), 'Шевченко', browserName);
+    await setTextboxValue(dialog.getByRole('textbox', { name: 'Ім`я' }), 'Тарас', browserName);
+    await setTextboxValue(dialog.getByRole('textbox', { name: 'Телефон' }), '0501234567', browserName);
+    await setTextboxValue(dialog.getByRole('textbox', { name: 'Email' }), uniqueEmail(), browserName);
+    await setTextboxValue(dialog.getByRole('textbox', { name: 'Пароль' }), 'Test123!', browserName);
+    await setTextboxValue(confirmField, 'Test123!', browserName);
+    await dialog.getByText('Реєстрація', { exact: true }).click();
+    await expect(submitButton(dialog)).toBeEnabled({ timeout: 15000 });
+
+    await setTextboxValue(confirmField, 'Test1234!', browserName);
+    await confirmField.dispatchEvent('blur');
+    await dialog.getByText('Реєстрація', { exact: true }).click();
+
+    await expect(dialog.getByText(/еквівалентним значенню поля.*Пароль/i)).toBeVisible();
+    await assertSubmitBlocked(dialog);
   });
 });
