@@ -68,6 +68,14 @@ async function fillRegistrationForm(
   await expect(dialog.getByRole('button', { name: 'Зареєструватися' })).toBeEnabled({ timeout: 15000 });
 }
 
+function submitButton(dialog: Locator): Locator {
+  return dialog.getByRole('button', { name: 'Зареєструватися' });
+}
+
+async function assertSubmitDisabled(dialog: Locator): Promise<void> {
+  await expect(submitButton(dialog)).toBeDisabled();
+}
+
 async function assertUserNotAuthenticated(page: Page): Promise<void> {
   await page.locator('.user-profile').click();
   await expect(page.getByRole('menuitem', { name: 'Зареєструватися' })).toBeVisible();
@@ -221,5 +229,33 @@ test.describe('Реєстрація / Registration', () => {
     await expect(page.getByText(/залогувалися/i)).toBeVisible();
     await expect(loginDialog(page)).not.toBeVisible();
     await assertUserAuthenticated(page);
+  });
+
+  test('REG-04: клієнтська валідація email, телефону та паролю @regression', async ({
+    page,
+    browserName,
+  }) => {
+    await openRegistrationForm(page);
+
+    const dialog = registrationDialog(page);
+    const emailField = dialog.getByRole('textbox', { name: 'Email' });
+    const phoneField = dialog.getByRole('textbox', { name: 'Телефон' });
+    const passwordField = dialog.getByRole('textbox', { name: 'Пароль' });
+
+    await setTextboxValue(emailField, 'bad', browserName);
+    await expect(dialog.getByText('Некоректний формат email')).toBeVisible();
+    await assertSubmitDisabled(dialog);
+
+    await setTextboxValue(emailField, 'test@example.com', browserName);
+    await setTextboxValue(phoneField, '501234567', browserName);
+    await expect(dialog.getByText('Телефон не відповідає вказаному формату')).toBeVisible();
+    await assertSubmitDisabled(dialog);
+
+    await setTextboxValue(phoneField, '0501234567', browserName);
+    await setTextboxValue(passwordField, 'short1!', browserName);
+    await expect(
+      dialog.getByText('Пароль не може бути коротшим, ніж 8 та довшим, ніж 20 символів'),
+    ).toBeVisible();
+    await assertSubmitDisabled(dialog);
   });
 });
