@@ -379,4 +379,25 @@ test.describe('Реєстрація / Registration', () => {
     await expect(page.getByText(/email.*зареєстрован/i)).toBeVisible();
     await expect(dialog).toBeVisible();
   });
+
+  test('REG-08: наявність OAuth-посилань з role у URL @regression', async ({ page }) => {
+    await openRegistrationForm(page);
+
+    const dialog = registrationDialog(page);
+    const googleLink = dialog.locator('a[href*="oauth2/authorize/google"]');
+    const facebookLink = dialog.locator('a[href*="oauth2/authorize/facebook"]');
+
+    await expect(googleLink).toHaveCount(1);
+    await expect(facebookLink).toHaveCount(1);
+    await expect(googleLink).toBeVisible();
+    await expect(facebookLink).toBeVisible();
+
+    await expect(googleLink).toHaveAttribute('href', /role=ROLE_USER/);
+    await expect(facebookLink).toHaveAttribute('href', /role=ROLE_USER/);
+
+    await dialog.getByText('Керівник', { exact: true }).click();
+
+    await expect(googleLink).toHaveAttribute('href', /role=ROLE_MANAGER/);
+    await expect(facebookLink).toHaveAttribute('href', /role=ROLE_MANAGER/);
+  });
 });
